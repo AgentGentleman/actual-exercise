@@ -2,9 +2,19 @@ import { Trans } from 'react-i18next';
 
 import { Button } from '@actual-app/components/button';
 import { InitialFocus } from '@actual-app/components/initial-focus';
+import { Text } from '@actual-app/components/text';
 import { View } from '@actual-app/components/view';
+import * as monthUtils from '@actual-app/core/shared/months';
 
 import { Modal, ModalCloseButton, ModalHeader } from '#components/common/Modal';
+import { useLocalPref } from '#hooks/useLocalPref';
+import { useNavigate } from '#hooks/useNavigate';
+import { useOverspentCategories } from '#hooks/useOverspentCategories';
+import { useSheetValue } from '#hooks/useSheetValue';
+import * as bindings from '#spreadsheet/bindings';
+
+import { WelcomeBackOverspent } from './WelcomeBackOverspent';
+import type { OverspentCategory } from './WelcomeBackOverspent';
 
 export function WelcomeBackModal() {
   return (
@@ -23,7 +33,14 @@ export function WelcomeBackModal() {
             }
             rightContent={<ModalCloseButton onPress={() => state.close()} />}
           />
-          <View style={{ flexDirection: 'row', justifyContent: 'flex-end' }}>
+          <WelcomeBackSummary onClose={() => state.close()} />
+          <View
+            style={{
+              flexDirection: 'row',
+              justifyContent: 'flex-end',
+              marginTop: 20,
+            }}
+          >
             <InitialFocus>
               <Button variant="primary" onPress={() => state.close()}>
                 <Trans>Dismiss</Trans>
@@ -33,5 +50,77 @@ export function WelcomeBackModal() {
         </>
       )}
     </Modal>
+  );
+}
+
+type WelcomeBackSummaryProps = {
+  onClose: () => void;
+};
+
+function WelcomeBackSummary({ onClose }: WelcomeBackSummaryProps) {
+  const navigate = useNavigate();
+  const [, setBudgetStartMonth] = useLocalPref('budget.startMonth');
+  const month = monthUtils.currentMonth();
+  // The same live binding as the titlebar badge, so the two always agree
+  const count: number | null = useSheetValue(bindings.uncategorizedCount());
+  // Live sheet bindings, for envelope and tracking budgets alike
+  const { categories, amountsByCategory } = useOverspentCategories({ month });
+
+  if (count === null) {
+    return null;
+  }
+
+  const overspent: OverspentCategory[] = categories
+    .map(category => ({
+      category,
+      amount: amountsByCategory.get(category.id) ?? 0,
+    }))
+    // Balances are negative, so the largest overspend sorts first
+    .sort((a, b) => a.amount - b.amount);
+
+  if (count <= 0 && overspent.length === 0) {
+    return (
+      <Text>
+        <Trans>You're all caught up</Trans>
+      </Text>
+    );
+  }
+
+  return (
+    <View style={{ gap: 15 }}>
+      <View
+        style={{
+          flexDirection: 'row',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: 10,
+        }}
+      >
+        <Text>
+          <Trans count={count}>{{ count }} transactions need a category</Trans>
+        </Text>
+        {count > 0 && (
+          <Button
+            onPress={() => {
+              // Interim target until the in-panel Review step exists
+              onClose();
+              navigate('/categories/uncategorized');
+            }}
+          >
+            <Trans>Review</Trans>
+          </Button>
+        )}
+      </View>
+      {overspent.length > 0 && (
+        <WelcomeBackOverspent
+          overspent={overspent}
+          onSelect={() => {
+            onClose();
+            setBudgetStartMonth(month);
+            navigate('/budget');
+          }}
+        />
+      )}
+    </View>
   );
 }

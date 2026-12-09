@@ -139,9 +139,10 @@ export function transactionsSearch(
   });
 }
 
+/**
+ * Transactions that need a category: the same filter the Uncategorized view
+ * uses, so every count, total and list of them agrees with that view.
+ */
 export function uncategorizedTransactions() {
-  return q('transactions').filter({
-    'account.offbudget': false,
-    category: null,
-  });
+  return q('transactions').filter(accountFilter('uncategorized'));
 }

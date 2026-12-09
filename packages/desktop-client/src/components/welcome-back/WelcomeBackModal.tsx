@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { Trans } from 'react-i18next';
 
 import { Button } from '@actual-app/components/button';
@@ -15,13 +16,16 @@ import * as bindings from '#spreadsheet/bindings';
 
 import { WelcomeBackOverspent } from './WelcomeBackOverspent';
 import type { OverspentCategory } from './WelcomeBackOverspent';
+import { WelcomeBackReview } from './WelcomeBackReview';
 
 export function WelcomeBackModal() {
+  const [step, setStep] = useState<'summary' | 'review'>('summary');
+
   return (
     <Modal
       name="welcome-back"
       ariaLabelledBy="welcome-back-modal-title"
-      containerProps={{ style: { width: 400 } }}
+      containerProps={{ style: { width: step === 'review' ? 780 : 400 } }}
     >
       {({ state }) => (
         <>
@@ -33,20 +37,29 @@ export function WelcomeBackModal() {
             }
             rightContent={<ModalCloseButton onPress={() => state.close()} />}
           />
-          <WelcomeBackSummary onClose={() => state.close()} />
-          <View
-            style={{
-              flexDirection: 'row',
-              justifyContent: 'flex-end',
-              marginTop: 20,
-            }}
-          >
-            <InitialFocus>
-              <Button variant="primary" onPress={() => state.close()}>
-                <Trans>Dismiss</Trans>
-              </Button>
-            </InitialFocus>
-          </View>
+          {step === 'review' ? (
+            <WelcomeBackReview onBack={() => setStep('summary')} />
+          ) : (
+            <>
+              <WelcomeBackSummary
+                onClose={() => state.close()}
+                onReview={() => setStep('review')}
+              />
+              <View
+                style={{
+                  flexDirection: 'row',
+                  justifyContent: 'flex-end',
+                  marginTop: 20,
+                }}
+              >
+                <InitialFocus>
+                  <Button variant="primary" onPress={() => state.close()}>
+                    <Trans>Dismiss</Trans>
+                  </Button>
+                </InitialFocus>
+              </View>
+            </>
+          )}
         </>
       )}
     </Modal>
@@ -55,9 +68,10 @@ export function WelcomeBackModal() {
 
 type WelcomeBackSummaryProps = {
   onClose: () => void;
+  onReview: () => void;
 };
 
-function WelcomeBackSummary({ onClose }: WelcomeBackSummaryProps) {
+function WelcomeBackSummary({ onClose, onReview }: WelcomeBackSummaryProps) {
   const navigate = useNavigate();
   const [, setBudgetStartMonth] = useLocalPref('budget.startMonth');
   const month = monthUtils.currentMonth();
@@ -100,13 +114,7 @@ function WelcomeBackSummary({ onClose }: WelcomeBackSummaryProps) {
           <Trans count={count}>{{ count }} transactions need a category</Trans>
         </Text>
         {count > 0 && (
-          <Button
-            onPress={() => {
-              // Interim target until the in-panel Review step exists
-              onClose();
-              navigate('/categories/uncategorized');
-            }}
-          >
+          <Button onPress={onReview}>
             <Trans>Review</Trans>
           </Button>
         )}

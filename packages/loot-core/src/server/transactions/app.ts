@@ -12,6 +12,7 @@ import type {
   TransactionEntity,
 } from '#types/models';
 
+import { suggestCategories } from './category-suggestions';
 import { exportQueryToCSV, exportToCSV } from './export/export-to-csv';
 import { parseFile } from './import/parse-file';
 import type { ParseFileOptions } from './import/parse-file';
@@ -31,6 +32,7 @@ export type TransactionHandlers = {
   'transactions-merge': typeof mergeTransactions;
   'get-earliest-transaction': typeof getEarliestTransaction;
   'get-latest-transaction': typeof getLatestTransaction;
+  'transactions-suggest-categories': typeof suggestCategories;
 };
 
 async function handleBatchUpdateTransactions({
@@ -167,3 +169,5 @@ app.method('transactions-export', mutator(exportTransactions));
 app.method('transactions-export-query', mutator(exportTransactionsQuery));
 app.method('get-earliest-transaction', getEarliestTransaction);
 app.method('get-latest-transaction', getLatestTransaction);
+// Read-only: suggestions never change any data
+app.method('transactions-suggest-categories', suggestCategories);

@@ -370,3 +370,173 @@ test.describe('Welcome back overspent categories', () => {
     ]);
   });
 });
+
+test.describe('Welcome back review', () => {
+  let page: Page;
+
+  test.beforeEach(async ({ browser }) => {
+    page = await browser.newPage();
+    await page.goto('/');
+    await new ConfigurationPage(page).startFresh();
+    await expectLastSeenIsToday(page);
+    await seedReviewData(page);
+    await reopenAfterAWeek(page);
+  });
+
+  test.afterEach(async () => {
+    await page?.close();
+  });
+
+  function reviewRows() {
+    return welcomeBackPanel(page).getByTestId('welcome-back-review-row');
+  }
+
+  function reviewRow(payee: string) {
+    return reviewRows().filter({ hasText: payee });
+  }
+
+  async function openReview() {
+    await welcomeBackPanel(page)
+      .getByRole('button', { name: 'Review' })
+      .click();
+    await expect(reviewRows().first()).toBeVisible();
+  }
+
+  test('lists every transaction that needs a category, newest first, with suggestions', async () => {
+    await openReview();
+
+    await expect(reviewRows()).toHaveText([
+      /11\/04\/2026\s*Checking\s*Off-budget savings\s*-50\.00/,
+      /11\/03\/2026\s*Checking\s*Mystery Shop\s*-30\.00/,
+      /11\/02\/2026\s*Checking\s*Iron Gym\s*-40\.00\s*Rule/,
+      /11\/01\/2026\s*Checking\s*Green Grocer\s*-20\.00\s*Payee history/,
+    ]);
+
+    const gym = reviewRow('Iron Gym');
+    await expect(gym.getByLabel('Category')).toHaveValue('Fitness');
+    await expect(gym.getByRole('checkbox')).toBeChecked();
+
+    const grocer = reviewRow('Green Grocer');
+    await expect(grocer.getByLabel('Category')).toHaveValue('Groceries');
+    await expect(grocer.getByRole('checkbox')).toBeChecked();
+
+    for (const payee of ['Mystery Shop', 'Off-budget savings']) {
+      const row = reviewRow(payee);
+      await expect(row.getByLabel('Category')).toHaveValue('');
+      await expect(row.getByRole('checkbox')).not.toBeChecked();
+    }
+    await expect(
+      welcomeBackPanel(page).getByText("2 couldn't be suggested"),
+    ).toBeVisible();
+  });
+
+  test('lets the user change a category and untick or re-tick a row', async () => {
+    await openReview();
+
+    const mystery = reviewRow('Mystery Shop');
+    await mystery.getByLabel('Category').fill('Groceries');
+    await page.keyboard.press('Enter');
+    await expect(mystery.getByLabel('Category')).toHaveValue('Groceries');
+    await expect(mystery.getByRole('checkbox')).toBeChecked();
+
+    const gym = reviewRow('Iron Gym').getByRole('checkbox');
+    await gym.uncheck();
+    await expect(gym).not.toBeChecked();
+    await gym.check();
+    await expect(gym).toBeChecked();
+  });
+
+  test('Back returns to the panel and nothing changes', async () => {
+    const before = await snapshotData(page);
+    await openReview();
+    await welcomeBackPanel(page).getByRole('button', { name: 'Back' }).click();
+
+    await expect(reviewRows()).toHaveCount(0);
+    await expect(
+      welcomeBackPanel(page).getByText(/^4 transactions need a category$/),
+    ).toBeVisible();
+    await expect(
+      welcomeBackPanel(page).getByRole('button', { name: 'Dismiss' }),
+    ).toBeVisible();
+    expect(await snapshotData(page)).toEqual(before);
+  });
+});
+
+// One account, two categories, a payee with clear history, a payee with a
+// rule (which also sets notes, to check nothing but the category is used),
+// a payee with nothing to go on, and an off-budget transfer
+async function seedReviewData(page: Page) {
+  await page.evaluate(async () => {
+    const send = window.$send;
+    const account = await send('account-create', { name: 'Checking' });
+    const savings = await send('account-create', {
+      name: 'Off-budget savings',
+      offBudget: true,
+    });
+    const group = await send('category-group-create', { name: 'Review' });
+    const groceries = await send('category-create', {
+      name: 'Groceries',
+      groupId: group,
+    });
+    const fitness = await send('category-create', {
+      name: 'Fitness',
+      groupId: group,
+    });
+    const grocer = await send('payee-create', { name: 'Green Grocer' });
+    const gym = await send('payee-create', { name: 'Iron Gym' });
+    const mystery = await send('payee-create', { name: 'Mystery Shop' });
+    const { data: transferPayees } = await window.$query(
+      window.$q('payees').filter({ transfer_acct: savings }).select('id'),
+    );
+
+    await send('rule-add', {
+      stage: null,
+      conditionsOp: 'and',
+      conditions: [{ op: 'is', field: 'payee', value: gym }],
+      actions: [
+        { op: 'set', field: 'category', value: fitness },
+        { op: 'set', field: 'notes', value: 'Set by rule' },
+      ],
+    });
+
+    const transaction = (
+      date: string,
+      payee: string,
+      amount: number,
+      category?: string,
+    ) => ({
+      id: crypto.randomUUID(),
+      account,
+      date,
+      payee,
+      amount,
+      category,
+    });
+    await send('transactions-batch-update', {
+      added: [
+        transaction('2026-10-01', grocer, -1000, groceries),
+        transaction('2026-10-02', grocer, -1000, groceries),
+        transaction('2026-10-03', grocer, -1000, groceries),
+        transaction('2026-11-01', grocer, -2000),
+        transaction('2026-11-02', gym, -4000),
+        transaction('2026-11-03', mystery, -3000),
+      ],
+    });
+    // A transfer to an off-budget account still needs a category
+    await send('transactions-batch-update', {
+      added: [transaction('2026-11-04', transferPayees[0].id, -5000)],
+    });
+  });
+}
+
+function snapshotData(page: Page) {
+  return page.evaluate(async () => {
+    const query = (table: string) =>
+      window.$query(window.$q(table).select('*')).then(({ data }) => data);
+    return {
+      transactions: await query('transactions'),
+      payees: await query('payees'),
+      rules: await window.$send('rules-get'),
+    };
+  });
+}

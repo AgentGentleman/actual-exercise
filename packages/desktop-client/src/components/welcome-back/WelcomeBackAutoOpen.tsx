@@ -49,7 +49,13 @@ function WelcomeBackCheck() {
   return null;
 }
 
-function shouldShowWelcomeBack(lastSeen: unknown, today: string): boolean {
+function shouldShowWelcomeBack(
+  lastSeen: string | undefined,
+  today: string,
+): boolean {
+  // Kept despite the type: the pref is parsed from localStorage, so it can
+  // hold any JSON, and a non-string such as `["2026-01-01"]` would still
+  // pass the date regex once coerced to a string
   if (
     typeof lastSeen !== 'string' ||
     !monthUtils.isValidYearMonthDay(lastSeen)

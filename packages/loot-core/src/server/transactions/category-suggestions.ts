@@ -34,15 +34,13 @@ export async function suggestCategories({
     return [];
   }
 
-  const { data } = await aqlQuery(
+  const { data }: { data: TransactionEntity[] } = await aqlQuery(
     q('transactions')
       .filter({ id: { $oneof: ids } })
       .options({ splits: 'inline' })
       .select('*'),
   );
-  const transactions = new Map(
-    (data as TransactionEntity[]).map(trans => [trans.id, trans]),
-  );
+  const transactions = new Map(data.map(trans => [trans.id, trans]));
 
   const accounts = new Map(
     (await db.getAccounts()).map(account => [account.id, account]),

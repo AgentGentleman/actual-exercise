@@ -106,7 +106,7 @@ export function WelcomeBackReview({
 
   async function onAcceptAll() {
     setIsAccepting(true);
-    // One undoable batch, learning like manual categorising does, so a
+    // One undoable batch, learning like manual categorizing does, so a
     // single undo reverts every category and any rule it learned
     await send('transactions-batch-update', {
       updated: accepted,

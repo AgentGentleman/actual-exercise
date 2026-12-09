@@ -463,13 +463,16 @@ test.describe('Welcome back review', () => {
 
   function categoryOf(payee: string) {
     return page.evaluate(async name => {
-      const { data } = await window.$query(
-        window
-          .$q('transactions')
-          .filter({ 'payee.name': name, date: { $gte: '2026-11-01' } })
-          .select(['category.name', 'notes']),
-      );
-      return data[0] as { 'category.name': string | null; notes: string };
+      const {
+        data,
+      }: { data: Array<{ 'category.name': string | null; notes: string }> } =
+        await window.$query(
+          window
+            .$q('transactions')
+            .filter({ 'payee.name': name, date: { $gte: '2026-11-01' } })
+            .select(['category.name', 'notes']),
+        );
+      return data[0];
     }, payee);
   }
 
@@ -488,7 +491,7 @@ test.describe('Welcome back review', () => {
   function notification(count: number) {
     return welcomeBackPanel(page)
       .getByTestId('welcome-back-accepted')
-      .filter({ hasText: `Categorised ${count} transactions` });
+      .filter({ hasText: `Categorized ${count} transactions` });
   }
 
   test('Accept all applies only the ticked rows, with their current categories', async () => {
@@ -532,7 +535,7 @@ test.describe('Welcome back review', () => {
         page.getByText(/^\d+ uncategorized transactions?$/),
       ).toHaveCount(0);
       // Corner Bakery's history now clearly points to Groceries, so a rule
-      // is learned, like when categorising by hand
+      // is learned, like when categorizing by hand
       const after = await snapshotData(page);
       expect(after.rules.length).toBe(before.rules.length + 1);
 

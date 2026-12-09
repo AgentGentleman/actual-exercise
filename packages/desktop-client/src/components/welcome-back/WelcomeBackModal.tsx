@@ -24,7 +24,7 @@ import { WelcomeBackReview } from './WelcomeBackReview';
 
 export function WelcomeBackModal() {
   const [step, setStep] = useState<'summary' | 'review'>('summary');
-  // How many Accept all just categorised, until that is undone
+  // How many Accept all just categorized, until that is undone
   const [acceptedCount, setAcceptedCount] = useState<number | null>(null);
 
   // Undoing Accept all keeps the panel open, so its numbers can go back
@@ -127,7 +127,7 @@ function AcceptedNotice({ count, onUndo }: AcceptedNoticeProps) {
       }}
     >
       <Text>
-        <Trans count={count}>Categorised {{ count }} transactions</Trans>
+        <Trans count={count}>Categorized {{ count }} transactions</Trans>
       </Text>
       <Button variant="bare" onPress={onUndo}>
         <Trans>Undo</Trans>

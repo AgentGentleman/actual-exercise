@@ -1,10 +1,13 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Trans } from 'react-i18next';
 
 import { Button } from '@actual-app/components/button';
 import { InitialFocus } from '@actual-app/components/initial-focus';
 import { Text } from '@actual-app/components/text';
+import { theme } from '@actual-app/components/theme';
 import { View } from '@actual-app/components/view';
+import { listen } from '@actual-app/core/platform/client/connection';
+import * as undo from '@actual-app/core/platform/client/undo';
 import * as monthUtils from '@actual-app/core/shared/months';
 
 import { Modal, ModalCloseButton, ModalHeader } from '#components/common/Modal';
@@ -13,6 +16,7 @@ import { useNavigate } from '#hooks/useNavigate';
 import { useOverspentCategories } from '#hooks/useOverspentCategories';
 import { useSheetValue } from '#hooks/useSheetValue';
 import * as bindings from '#spreadsheet/bindings';
+import { undo as undoLastChange } from '#undo';
 
 import { WelcomeBackOverspent } from './WelcomeBackOverspent';
 import type { OverspentCategory } from './WelcomeBackOverspent';
@@ -20,6 +24,19 @@ import { WelcomeBackReview } from './WelcomeBackReview';
 
 export function WelcomeBackModal() {
   const [step, setStep] = useState<'summary' | 'review'>('summary');
+  // How many Accept all just categorised, until that is undone
+  const [acceptedCount, setAcceptedCount] = useState<number | null>(null);
+
+  // Undoing Accept all keeps the panel open, so its numbers can go back
+  useEffect(() => {
+    undo.setUndoState('openModal', { name: 'welcome-back' });
+    return () => {
+      undo.setUndoState('openModal', null);
+    };
+  }, []);
+
+  // Any undo, from here or Ctrl+Z, makes the notice stale
+  useEffect(() => listen('undo-event', () => setAcceptedCount(null)), []);
 
   return (
     <Modal
@@ -38,12 +55,30 @@ export function WelcomeBackModal() {
             rightContent={<ModalCloseButton onPress={() => state.close()} />}
           />
           {step === 'review' ? (
-            <WelcomeBackReview onBack={() => setStep('summary')} />
+            <WelcomeBackReview
+              onBack={() => setStep('summary')}
+              onAccepted={count => {
+                setAcceptedCount(count);
+                setStep('summary');
+              }}
+            />
           ) : (
             <>
+              {acceptedCount !== null && (
+                <AcceptedNotice
+                  count={acceptedCount}
+                  onUndo={() => {
+                    setAcceptedCount(null);
+                    undoLastChange();
+                  }}
+                />
+              )}
               <WelcomeBackSummary
                 onClose={() => state.close()}
-                onReview={() => setStep('review')}
+                onReview={() => {
+                  setAcceptedCount(null);
+                  setStep('review');
+                }}
               />
               <View
                 style={{
@@ -63,6 +98,41 @@ export function WelcomeBackModal() {
         </>
       )}
     </Modal>
+  );
+}
+
+type AcceptedNoticeProps = {
+  count: number;
+  onUndo: () => void;
+};
+
+// Shown in the panel rather than as a toast: toasts sit below modals, so
+// one would be hidden behind this panel
+function AcceptedNotice({ count, onUndo }: AcceptedNoticeProps) {
+  return (
+    <View
+      data-testid="welcome-back-accepted"
+      aria-live="polite"
+      style={{
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        gap: 10,
+        padding: '6px 10px',
+        marginBottom: 15,
+        borderRadius: 4,
+        border: '1px solid ' + theme.noticeBorder,
+        backgroundColor: theme.noticeBackgroundLight,
+        color: theme.noticeText,
+      }}
+    >
+      <Text>
+        <Trans count={count}>Categorised {{ count }} transactions</Trans>
+      </Text>
+      <Button variant="bare" onPress={onUndo}>
+        <Trans>Undo</Trans>
+      </Button>
+    </View>
   );
 }
 

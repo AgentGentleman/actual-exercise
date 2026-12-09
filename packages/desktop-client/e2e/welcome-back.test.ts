@@ -460,6 +460,99 @@ test.describe('Welcome back review', () => {
     ).toBeVisible();
     expect(await snapshotData(page)).toEqual(before);
   });
+
+  function categoryOf(payee: string) {
+    return page.evaluate(async name => {
+      const { data } = await window.$query(
+        window
+          .$q('transactions')
+          .filter({ 'payee.name': name, date: { $gte: '2026-11-01' } })
+          .select(['category.name', 'notes']),
+      );
+      return data[0] as { 'category.name': string | null; notes: string };
+    }, payee);
+  }
+
+  async function pickCategory(payee: string, category: string) {
+    await reviewRow(payee).getByLabel('Category').fill(category);
+    await page.keyboard.press('Enter');
+    await expect(reviewRow(payee).getByLabel('Category')).toHaveValue(category);
+  }
+
+  function acceptAll() {
+    return welcomeBackPanel(page)
+      .getByRole('button', { name: 'Accept all' })
+      .click();
+  }
+
+  function notification(count: number) {
+    return welcomeBackPanel(page)
+      .getByTestId('welcome-back-accepted')
+      .filter({ hasText: `Categorised ${count} transactions` });
+  }
+
+  test('Accept all applies only the ticked rows, with their current categories', async () => {
+    await openReview();
+    await pickCategory('Mystery Shop', 'Fitness');
+    await reviewRow('Green Grocer').getByRole('checkbox').uncheck();
+
+    await acceptAll();
+
+    await expect(notification(2)).toBeVisible();
+    await expect(
+      welcomeBackPanel(page).getByText(/^2 transactions need a category$/),
+    ).toBeVisible();
+    await expect(
+      page.getByText(/^2 uncategorized transactions$/),
+    ).toBeVisible();
+    expect(await categoryOf('Iron Gym')).toMatchObject({
+      'category.name': 'Fitness',
+      // Only the rule's category was used, not its other actions
+      notes: null,
+    });
+    expect((await categoryOf('Mystery Shop'))['category.name']).toBe('Fitness');
+    expect((await categoryOf('Green Grocer'))['category.name']).toBeNull();
+  });
+
+  for (const how of ['the notification', 'Ctrl+Z']) {
+    test(`Accept all then Undo with ${how} reverts the whole batch`, async () => {
+      await seedLearnableHistory(page);
+      const before = await snapshotData(page);
+      await openReview();
+      await pickCategory('Mystery Shop', 'Fitness');
+      await pickCategory('Off-budget savings', 'Groceries');
+
+      await acceptAll();
+
+      await expect(notification(5)).toBeVisible();
+      await expect(
+        welcomeBackPanel(page).getByText("You're all caught up"),
+      ).toBeVisible();
+      await expect(
+        page.getByText(/^\d+ uncategorized transactions?$/),
+      ).toHaveCount(0);
+      // Corner Bakery's history now clearly points to Groceries, so a rule
+      // is learned, like when categorising by hand
+      const after = await snapshotData(page);
+      expect(after.rules.length).toBe(before.rules.length + 1);
+
+      if (how === 'Ctrl+Z') {
+        await page.keyboard.press('ControlOrMeta+z');
+      } else {
+        await notification(5).getByRole('button', { name: 'Undo' }).click();
+      }
+
+      await expect(
+        welcomeBackPanel(page).getByText(/^5 transactions need a category$/),
+      ).toBeVisible();
+      await expect(
+        page.getByText(/^5 uncategorized transactions$/),
+      ).toBeVisible();
+      await expect.poll(() => snapshotData(page)).toEqual(before);
+      // The notice goes too, so it can never undo something else
+      await expect(notification(5)).toHaveCount(0);
+    });
+  }
 });
 
 // One account, two categories, a payee with clear history, a payee with a
@@ -525,6 +618,37 @@ async function seedReviewData(page: Page) {
     // A transfer to an off-budget account still needs a category
     await send('transactions-batch-update', {
       added: [transaction('2026-11-04', transferPayees[0].id, -5000)],
+    });
+  });
+}
+
+// Category learning only looks at transactions up to 180 days after
+// "today", which Playwright pins to 2017-01-01, so this history sits there
+async function seedLearnableHistory(page: Page) {
+  await page.evaluate(async () => {
+    const send = window.$send;
+    const { data: accounts } = await window.$query(
+      window.$q('accounts').filter({ name: 'Checking' }).select('id'),
+    );
+    const { data: categories } = await window.$query(
+      window.$q('categories').filter({ name: 'Groceries' }).select('id'),
+    );
+    const bakery = await send('payee-create', { name: 'Corner Bakery' });
+    const transaction = (date: string, category?: string) => ({
+      id: crypto.randomUUID(),
+      account: accounts[0].id,
+      date,
+      payee: bakery,
+      amount: -500,
+      category,
+    });
+    await send('transactions-batch-update', {
+      added: [
+        transaction('2016-12-01', categories[0].id),
+        transaction('2016-12-02', categories[0].id),
+        transaction('2016-12-03', categories[0].id),
+        transaction('2016-12-04'),
+      ],
     });
   });
 }

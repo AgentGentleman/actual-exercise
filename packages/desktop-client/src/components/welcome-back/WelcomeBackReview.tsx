@@ -16,6 +16,7 @@ import type {
 import { useAccounts } from '#hooks/useAccounts';
 import { usePayeesById } from '#hooks/usePayees';
 import { useQuery } from '#hooks/useQuery';
+import { useSyncedPref } from '#hooks/useSyncedPref';
 import { uncategorizedTransactions } from '#queries';
 
 import { WelcomeBackReviewRow } from './WelcomeBackReviewRow';
@@ -23,9 +24,14 @@ import type { RowChoice } from './WelcomeBackReviewRow';
 
 type WelcomeBackReviewProps = {
   onBack: () => void;
+  onAccepted: (count: number) => void;
 };
 
-export function WelcomeBackReview({ onBack }: WelcomeBackReviewProps) {
+export function WelcomeBackReview({
+  onBack,
+  onAccepted,
+}: WelcomeBackReviewProps) {
+  const [learnCategories = 'true'] = useSyncedPref('learn-categories');
   const { data: accounts = [] } = useAccounts();
   const { data: payeesById = {} } = usePayeesById();
   const accountsById = new Map(accounts.map(account => [account.id, account]));
@@ -90,6 +96,25 @@ export function WelcomeBackReview({ onBack }: WelcomeBackReviewProps) {
   const unsuggestedCount = (transactions ?? []).filter(
     trans => suggestions.get(trans.id)?.category == null,
   ).length;
+  const accepted = isLoading
+    ? []
+    : transactions.flatMap(trans => {
+        const { category, isChecked } = getChoice(trans.id);
+        return isChecked && category ? [{ id: trans.id, category }] : [];
+      });
+  const [isAccepting, setIsAccepting] = useState(false);
+
+  async function onAcceptAll() {
+    setIsAccepting(true);
+    // One undoable batch, learning like manual categorising does, so a
+    // single undo reverts every category and any rule it learned
+    await send('transactions-batch-update', {
+      updated: accepted,
+      learnCategories: String(learnCategories) === 'true',
+    });
+    setIsAccepting(false);
+    onAccepted(accepted.length);
+  }
 
   return (
     <View style={{ gap: 15 }}>
@@ -147,6 +172,13 @@ export function WelcomeBackReview({ onBack }: WelcomeBackReviewProps) {
       >
         <Button onPress={onBack}>
           <Trans>Back</Trans>
+        </Button>
+        <Button
+          variant="primary"
+          isDisabled={accepted.length === 0 || isAccepting}
+          onPress={onAcceptAll}
+        >
+          <Trans>Accept all</Trans>
         </Button>
       </View>
     </View>

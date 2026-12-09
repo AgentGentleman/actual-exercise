@@ -96,6 +96,7 @@ import { PostsOfflineNotification } from './schedules/PostsOfflineNotification';
 import { ScheduleEditModal } from './schedules/ScheduleEditModal';
 import { ScheduleLink } from './schedules/ScheduleLink';
 import { UpcomingLength } from './schedules/UpcomingLength';
+import { WelcomeBackModal } from './welcome-back/WelcomeBackModal';
 
 export function Modals() {
   const location = useLocation();
@@ -138,6 +139,9 @@ export function Modals() {
         case 'keyboard-shortcuts':
           // don't show the hotkey help modal when a budget is not open
           return budgetId ? <KeyboardShortcutModal key={key} /> : null;
+
+        case 'welcome-back':
+          return budgetId ? <WelcomeBackModal key={key} /> : null;
 
         case 'import-transactions':
           return <ImportTransactionsModal key={key} {...modal.options} />;

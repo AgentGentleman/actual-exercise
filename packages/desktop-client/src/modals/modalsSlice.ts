@@ -715,6 +715,9 @@ export type Modal =
       name: 'keyboard-shortcuts';
     }
   | {
+      name: 'welcome-back';
+    }
+  | {
       name: 'goal-templates';
     }
   | {
